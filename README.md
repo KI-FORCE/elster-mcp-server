@@ -25,6 +25,23 @@ window on the "Formular absenden" page. You read it, and you click "Absenden".
   Also reads the ELSTER inbox (Bescheide) and "Übermittelte Formulare".
 - **Hand off.** Opens the finished form for you to send. See [Safety](#safety).
 
+## Changes in this fork
+
+Based on [Infraviored/elster-mcp-server](https://github.com/Infraviored/elster-mcp-server)
+(MIT). Added while filing two real ESt returns:
+
+- **Tile fields.** Some pages (e.g. Anlage Vorsorgeaufwand, "Steuerfreie
+  Arbeitgeberzuschüsse") keep their inputs in tiles named `mzbs[Group].items[n].fields[…]`.
+  `elster_form_page` now lists them under `tiles`, and `elster_form_set` saves them through
+  the row's own `UpdateMzbItem` command. Keys can be the full input name, the field name or
+  the Kennzahl; a key that matches several rows is refused with a hint to use the full name.
+- **Anlagen wizard.** `elster_form_new` no longer gets stuck in the Anlagen assistant:
+  `ExitWizard` is on the allowlist and is used to leave it.
+- **Self-test** covers both changes (`node tools/engine-selftest.mjs`).
+- **Helper scripts** in [`scripts/`](scripts/README.md): create a draft with extra Anlagen,
+  fix fields in a draft, print a draft's "Formular absenden" overview to PDF, delete one
+  draft after a double check, and read pre-filled data and Bescheide.
+
 ## Safety
 
 Sending a tax return is your electronic signature. This server is built so that nothing
@@ -49,7 +66,7 @@ it runs can do it.
 Requirements: Node.js ≥ 18, your ELSTER certificate file (`.pfx`) and its password.
 
 ```bash
-git clone https://github.com/Infraviored/elster-mcp-server.git
+git clone https://github.com/kegelmeier/elster-mcp-server.git
 cd elster-mcp-server
 npm install          # also downloads a bundled Chromium (~150 MB)
 npm run build

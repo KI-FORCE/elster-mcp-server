@@ -30,6 +30,13 @@ t('allowed DeleteMzbItem (row)', () => ElsterEngine.assertCommand({ DeleteMzbIte
 t('allowed UploadMzbAnhang', () => ElsterEngine.assertCommand({ UploadMzbAnhang: { mzbName: 'anhang_mzb', multiUpload: true } }), false);
 t('allowed CreateMzbAnhangItems', () => ElsterEngine.assertCommand({ CreateMzbAnhangItems: { target: {} } }), false);
 t('SwitchToMeineBelege not allowed', () => ElsterEngine.assertCommand({ SwitchToMeineBelege: { modus: 'SELECT_RECEIPT' } }), true);
+const EW = (url) => ({ ExitWizard: { redirectUrl: url, ignoreSkippableErrors: true } });
+t('allowed ExitWizard (portal shape)', () => ElsterEngine.assertCommand(EW('/interpreter/anlagenassistent/est-2022?reqCmd=%7B%22Continue%22:%7B%22ignoreSkippableErrors%22:false%7D%7D')), false);
+t('ExitWizard nested SwitchModus SENDEN', () => ElsterEngine.assertCommand(EW('/interpreter/anlagenassistent/est-2022?reqCmd=%7B%22SwitchModus%22:%7B%22target%22:%22SENDEN%22%7D%7D')), true);
+t('ExitWizard foreign redirect', () => ElsterEngine.assertCommand(EW('/interpreter/versenden/est-2022?reqCmd=%7B%22Continue%22:%7B%7D%7D')), true);
+t('ExitWizard absolute URL', () => ElsterEngine.assertCommand(EW('https://evil.example/interpreter/anlagenassistent/est-2022?reqCmd=%7B%22Continue%22:%7B%7D%7D')), true);
+t('ExitWizard extra param', () => ElsterEngine.assertCommand(EW('/interpreter/anlagenassistent/est-2022?reqCmd=%7B%22Continue%22:%7B%7D%7D&x=1')), true);
+t('ExitWizard extra key', () => ElsterEngine.assertCommand({ ExitWizard: { redirectUrl: '/interpreter/anlagenassistent/est-2022?reqCmd=%7B%22Continue%22:%7B%7D%7D', ignoreSkippableErrors: true, x: 1 } }), true);
 t('buttonId loescheEntwurf_1', () => ElsterEngine.assertAllowed('loescheEntwurf_1'), true);
 t('buttonId sendenButton', () => ElsterEngine.assertAllowed('sendenButton'), true);
 // 2 amounts

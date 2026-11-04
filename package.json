@@ -2,16 +2,17 @@
   "name": "elster-mcp-server",
   "version": "0.1.0",
   "description": "MCP server for the German tax portal ELSTER: fill any form (ESt, EÜR, UStVA, …) by Kennzahl, check and review it, read past submissions. It never submits; you click send.",
-  "mcpName": "io.github.Infraviored/elster-mcp-server",
+  "mcpName": "io.github.kegelmeier/elster-mcp-server",
   "type": "module",
-  "homepage": "https://github.com/Infraviored/elster-mcp-server",
-  "bugs": "https://github.com/Infraviored/elster-mcp-server/issues",
+  "homepage": "https://github.com/kegelmeier/elster-mcp-server",
+  "bugs": "https://github.com/kegelmeier/elster-mcp-server/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Infraviored/elster-mcp-server.git"
+    "url": "git+https://github.com/kegelmeier/elster-mcp-server.git"
   },
   "author": "Florian Schneider",
   "contributors": [
+    "kegelmeier (tile fields, Anlagen wizard exit, helper scripts)",
     "Lukas Schwarz <mail@lukasschwarz.info> (original click-based version)"
   ],
   "main": "dist/index.js",

@@ -20,7 +20,7 @@
  */
 export function installDriver(): string {
   const w = window as any;
-  if (w.EO && w.EO.version === 13) return 'already installed';
+  if (w.EO && w.EO.version === 14) return 'already installed';
 
   // ── Safety ──────────────────────────────────────────────────────────────
   // ALLOWLIST: the only reqCmd names this engine may post. Anything else —
@@ -36,7 +36,22 @@ export function installDriver(): string {
     'Enter', 'Continue', 'Cancel', 'FruehereAbgabeCommand',
     'OeffneAufgabeCommand', 'OeffneLetztenEntwurfCommand', 'SaveAufgabe', 'Finish',
     'UploadMzbAnhang', 'CreateMzbAnhangItems',
+    'ExitWizard',
   ]);
+  // ExitWizard ("Ohne Anlagenassistent fortfahren") carries a redirect URL with
+  // a nested reqCmd. Only the exact shape ELSTER offers is accepted: back into
+  // the Anlagen flow of a form, and the nested command must be a plain Continue.
+  const exitWizardOk = (body: any): boolean => {
+    if (!body || typeof body !== 'object') return false;
+    const keys = Object.keys(body).sort().join(',');
+    if (keys !== 'ignoreSkippableErrors,redirectUrl') return false;
+    const m = /^\/interpreter\/anlagenassistent\/[a-z0-9_-]{2,40}\?reqCmd=([^&#]+)$/i.exec(String(body.redirectUrl));
+    if (!m) return false;
+    let inner: any;
+    try { inner = JSON.parse(decodeURIComponent(m[1])); } catch { return false; }
+    return !!inner && typeof inner === 'object' && !Array.isArray(inner)
+      && Object.keys(inner).length === 1 && Object.keys(inner)[0] === 'Continue';
+  };
   // SwitchModus may only move between editing, checking and the Anlagen/eDaten
   // selection. SENDEN is the send overview (review() only), TRANSFERAUFGABE
   // sends a support request.
@@ -92,6 +107,9 @@ export function installDriver(): string {
     if (name === 'SwitchModus' && !ALLOWED_MODES.has(body?.target)) {
       throw new Error(`refused: SwitchModus target "${body?.target}" is not allowed`);
     }
+    if (name === 'ExitWizard' && !exitWizardOk(body)) {
+      throw new Error('refused: ExitWizard only with a redirect back into the Anlagen flow and a nested Continue');
+    }
     guardText(text);
     return { text, name, body };
   };
@@ -110,7 +128,7 @@ export function installDriver(): string {
   };
 
   const EO: any = {
-    version: 13,
+    version: 14,
     doc: document as Document,
     url: location.href,
 
@@ -300,6 +318,29 @@ export function installDriver(): string {
       });
     },
 
+    /**
+     * Fields of "tile" repeat groups: committed rows edited in place, named
+     * `mzbs[<group>].items[<n>].fields[...]` (e.g. Anlage Vorsorgeaufwand
+     * "Steuerfreie Arbeitgeberzuschüsse", one tile per person). They are saved
+     * with that row's own UpdateMzbItem button, not by posting the page.
+     */
+    tiles() {
+      const f = this.form();
+      if (!f) return [];
+      return (Array.from(f.querySelectorAll('[name^="mzbs["]')) as HTMLInputElement[])
+        .filter(e => e.type !== 'hidden' && /^mzbs\[[^\]]+\]\.items\[\d+\]\.fields\[/.test(e.name))
+        .map(e => {
+          const m = e.name.match(/^mzbs\[([^\]]+)\]\.items\[(\d+)\]/)!;
+          return { group: m[1], index: Number(m[2]), ...this.describe(e) };
+        });
+    },
+
+    /** The UpdateMzbItem ("Eintrag übernehmen") button of one tile row. */
+    tileSaveButton(group: string, index: number): HTMLButtonElement | null {
+      return (Array.from(this.doc.querySelectorAll('button[name="reqCmd"]')) as HTMLButtonElement[])
+        .find(b => b.value.includes('"UpdateMzbItem"') && b.value.includes(`/${group}[${index}]"`)) || null;
+    },
+
     nav(): string[] {
       return Array.from(this.doc.querySelectorAll('[id^="FormData://"]'))
         .map((e: any) => e.id as string)
@@ -343,6 +384,7 @@ export function installDriver(): string {
         fields: this.fields(),
         otherInputs: this.otherInputs(),
         groups: this.groups(),
+        tiles: this.tiles(),
         commands: this.commands(),
         errors: this.errors(),
         nav: opts.withNav === false ? undefined : this.nav(),
@@ -407,6 +449,42 @@ export function installDriver(): string {
 
     async setFields(values: Record<string, any>) {
       const self = this.rid() || null;
+      // Keys that only exist in a tile row (no plain `fields[...]` match) are
+      // saved with that row's UpdateMzbItem button. All of them must belong to
+      // the same row; mixing with plain fields is refused.
+      const f = this.form();
+      const plain = new Set((Array.from(f?.querySelectorAll('[name^="fields["]') || []) as HTMLInputElement[])
+        .filter(e => e.type !== 'hidden').map(e => e.name));
+      const tileHit = (k: string) => this.tiles().filter((t: any) =>
+        t.name === k || t.name.endsWith(`.fields[${k}]`) || (t.kennzahl === k));
+      const isPlain = (k: string) => plain.has(k) || Array.from(plain).some(n => n === `fields[${k}]` || n.includes(k));
+      const tileKeys = Object.keys(values).filter(k => !isPlain(k) && tileHit(k).length > 0);
+      if (tileKeys.length) {
+        if (tileKeys.length !== Object.keys(values).length) {
+          throw new Error('tile fields and plain fields must be set in separate calls');
+        }
+        const ov: Record<string, string | null> = {};
+        let row: { group: string; index: number } | null = null;
+        for (const k of tileKeys) {
+          const hits = tileHit(k);
+          if (hits.length !== 1) {
+            throw new Error(`"${k}" is ambiguous here (${hits.map((h: any) => h.name).join(', ')}); pass the full input name`);
+          }
+          const h: any = hits[0];
+          if (row && (row.group !== h.group || row.index !== h.index)) {
+            throw new Error('all tile fields of one call must belong to the same row');
+          }
+          row = { group: h.group, index: h.index };
+          const v = values[k];
+          ov[h.name] = v === null || v === undefined ? '' : String(v);
+        }
+        const btn = this.tileSaveButton(row!.group, row!.index);
+        if (!btn) throw new Error(`no "Eintrag übernehmen" button for ${row!.group}[${row!.index}]`);
+        this.lastSetNames = Object.keys(ov);
+        await this.post(btn.value, ov);
+        if (self) this.lastRid = self;
+        return { status: 200, url: this.url, title: this.title() };
+      }
       const ov = this.overridesFor(values, 'fields[');
       this.lastSetNames = Object.keys(ov);
       // Saving = posting the page back; re-jumping to the same page keeps us here.
@@ -621,7 +699,7 @@ export function installDriver(): string {
       await this.press('Enter', { [sel.name]: opt.value });
       steps.push(this.url);
 
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 8; i++) {
         if (/eingabefortsetzen/.test(this.url)) {
           throw new Error('a form of this type is already open in this session — save or open it via elster_form_open first');
         }
@@ -641,6 +719,10 @@ export function installDriver(): string {
           } else {
             await this.press('Continue');
           }
+        } else if (/\/wizard\/seq\/estaa/.test(this.url) && this.doc.getElementById('ExitWizard')) {
+          // Anlagenassistent: "Ohne Anlagenassistent fortfahren" leads on to the
+          // Anlagenauswahl, where the requested Anlagen are ticked explicitly.
+          await this.press('ExitWizard');
         } else if (/autovast/.test(this.url)) {
           if (importEdaten) {
             if (!this.doc.getElementById('Finish')) break;

@@ -1,10 +1,10 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.Infraviored/elster-mcp-server",
+  "name": "io.github.kegelmeier/elster-mcp-server",
   "description": "Fill any ELSTER tax form (ESt, EÜR, UStVA, …) by Kennzahl and check it. You click send.",
   "version": "0.1.0",
   "repository": {
-    "url": "https://github.com/Infraviored/elster-mcp-server",
+    "url": "https://github.com/kegelmeier/elster-mcp-server",
     "source": "github"
   },
   "packages": [

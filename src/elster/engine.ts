@@ -41,6 +41,7 @@ export class ElsterEngine extends ElsterBase {
     'Enter', 'Continue', 'Cancel', 'FruehereAbgabeCommand',
     'OeffneAufgabeCommand', 'OeffneLetztenEntwurfCommand', 'SaveAufgabe', 'Finish',
     'UploadMzbAnhang', 'CreateMzbAnhangItems',
+    'ExitWizard',
   ]);
   static readonly ALLOWED_MODES = new Set(['EINGABE', 'PRUEFEN', 'ANLAGENAUSWAHL', 'AUTOVAST_ENTRY', 'VAST']);
 
@@ -52,6 +53,18 @@ export class ElsterEngine extends ElsterBase {
     /logout|abmelden/i,
     /\/(sign|rpc)\b/i,
   ];
+
+  /** Keep in sync with exitWizardOk in engine-driver.ts. */
+  static exitWizardOk(body: any): boolean {
+    if (!body || typeof body !== 'object') return false;
+    if (Object.keys(body).sort().join(',') !== 'ignoreSkippableErrors,redirectUrl') return false;
+    const m = /^\/interpreter\/anlagenassistent\/[a-z0-9_-]{2,40}\?reqCmd=([^&#]+)$/i.exec(String(body.redirectUrl));
+    if (!m) return false;
+    let inner: any;
+    try { inner = JSON.parse(decodeURIComponent(m[1])); } catch { return false; }
+    return !!inner && typeof inner === 'object' && !Array.isArray(inner)
+      && Object.keys(inner).length === 1 && Object.keys(inner)[0] === 'Continue';
+  }
 
   /** Text check for button ids and similar plain strings. */
   static assertAllowed(what: string): void {
@@ -83,6 +96,9 @@ export class ElsterEngine extends ElsterBase {
     }
     if (name === 'SwitchModus' && !ElsterEngine.ALLOWED_MODES.has(obj[name]?.target)) {
       throw new Error(`Refused: SwitchModus target "${obj[name]?.target}" is not allowed.`);
+    }
+    if (name === 'ExitWizard' && !ElsterEngine.exitWizardOk(obj[name])) {
+      throw new Error('Refused: ExitWizard only with a redirect back into the Anlagen flow and a nested Continue.');
     }
     const text = JSON.stringify(obj);
     ElsterEngine.assertAllowed(text);
