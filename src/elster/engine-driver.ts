@@ -685,6 +685,7 @@ export function installDriver(): string {
      */
     async newForm(slug: string, year: number, anlagen: string[] | null, takeover: string | null, importEdaten: boolean) {
       const steps: string[] = [];
+      let needsSignature = false;
       if (!/^[a-z0-9_-]{2,40}$/i.test(slug)) throw new Error(`invalid form slug "${slug}"`);
       if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new Error(`invalid year ${year}`);
       await this.load(`/eportal/formulare-leistungen/alleformulare/${slug}`);
@@ -725,7 +726,7 @@ export function installDriver(): string {
           await this.press('ExitWizard');
         } else if (/autovast/.test(this.url)) {
           if (importEdaten) {
-            if (!this.doc.getElementById('Finish')) { if (this.doc.getElementById('ExitWizard')) { await this.press('ExitWizard'); } break; }
+            if (!this.doc.getElementById('Finish')) { needsSignature = true; break; }
             await this.press('Finish');
           } else {
             // Skipping the import: take the page's own way on without it, if it
@@ -746,7 +747,7 @@ export function installDriver(): string {
         }
         steps.push(this.url);
       }
-      return { steps, url: this.url, title: this.title() };
+      return { steps, url: this.url, title: this.title(), needsSignature };
     },
   };
 
