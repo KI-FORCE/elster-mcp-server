@@ -45,7 +45,7 @@ export function installDriver(): string {
     if (!body || typeof body !== 'object') return false;
     const keys = Object.keys(body).sort().join(',');
     if (keys !== 'ignoreSkippableErrors,redirectUrl') return false;
-    const m = /^\/interpreter\/anlagenassistent\/[a-z0-9_-]{2,40}\?reqCmd=([^&#]+)$/i.exec(String(body.redirectUrl));
+    const m = /^\/interpreter\/(?:anlagenassistent|autovastbetreten)\/[a-z0-9_-]{2,40}\?reqCmd=([^&#]+)$/i.exec(String(body.redirectUrl));
     if (!m) return false;
     let inner: any;
     try { inner = JSON.parse(decodeURIComponent(m[1])); } catch { return false; }
@@ -715,7 +715,7 @@ export function installDriver(): string {
           if (anlagen && anlagen.length) {
             const f = this.form();
             for (const cb of Array.from(f.querySelectorAll('input[name="selectedAnlagen"]')) as HTMLInputElement[]) cb.checked = false;
-            await this.press('Continue', {}, anlagen.map(a => ['selectedAnlagen', a] as [string, string]));
+            await this.post({ Continue: { ignoreSkippableErrors: true } }, {}, anlagen.map(a => ['selectedAnlagen', a] as [string, string]));
           } else {
             await this.press('Continue');
           }
@@ -725,7 +725,7 @@ export function installDriver(): string {
           await this.press('ExitWizard');
         } else if (/autovast/.test(this.url)) {
           if (importEdaten) {
-            if (!this.doc.getElementById('Finish')) break;
+            if (!this.doc.getElementById('Finish')) { if (this.doc.getElementById('ExitWizard')) { await this.press('ExitWizard'); } break; }
             await this.press('Finish');
           } else {
             // Skipping the import: take the page's own way on without it, if it
@@ -735,6 +735,7 @@ export function installDriver(): string {
               .find(b => /ohne|überspringen|nicht übernehmen|weiter/i.test(clean(b.textContent))
                 && /"(Continue|Cancel)"/.test(b.value));
             if (!skip) {
+              if (this.doc.getElementById('ExitWizard')) { await this.press('ExitWizard'); break; }
               throw new Error('eDaten import page reached and it offers no way to skip it; '
                 + 'call elster_form_new with importEdaten:true, or continue via elster_form_page/press');
             }
